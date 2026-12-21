@@ -1,0 +1,12 @@
+# Release weights, partial downloads and machine-specific builds
+*.safetensors
+/runtime/model/.download-*/
+/.runtime-*/
+/.sdk/
+/.venv/
+/.ros/
+/captures/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
