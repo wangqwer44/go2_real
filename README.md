@@ -1,4 +1,8 @@
-# Go2 실기용 LightNav
+# Go2 실기용 LightNav와 SimpleVLN
+
+**SimpleVLN 가중치를 시험하려면 [SimpleVLN 실행 안내](go2/README.md)를 따른다.** `python -m go2`가 외부 PC의 vLLM에 연결한다. LightNav 가중치 다운로드는 건너뛴다. 두 모델은 같은 SDK2·ROS 2 통신 코드와 한 동작씩 승인하는 제어기를 사용한다.
+
+## LightNav
 
 외부 PC에서 `F_d3_sig/last` 모델을 실행하고 Go2의 카메라 영상과 영어 지시문으로 다음 행동을 결정한다. 첫 연결에는 **Go2 EDU 유선 LAN과 SDK2**를 권장한다. ROS 2는 사용하는 브리지에 맞춰 두 방식 중 하나를 선택한다.
 
