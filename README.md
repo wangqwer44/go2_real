@@ -4,19 +4,18 @@
 
 ## LightNav
 
-외부 PC에서 `F_d3_sig/last` 모델을 실행하고 Go2의 카메라 영상과 영어 지시문으로 다음 행동을 결정한다. 첫 연결에는 **Go2 EDU 유선 LAN과 SDK2**를 권장한다. ROS 2는 사용하는 브리지에 맞춰 두 방식 중 하나를 선택한다.
+외부 PC에서 Go2의 카메라 영상과 영어 지시문으로 다음 행동을 결정한다. 기본 모델은 `F_d3_sig/last`다. 이전 동작과 기억 상태를 함께 쓰려면 [M2_mix 실행 방법](m2_mix/README.md)을 따른다. 첫 연결에는 **Go2 EDU 유선 LAN과 SDK2**를 권장한다. ROS 2는 사용하는 브리지에 맞춰 두 방식 중 하나를 선택한다.
 
-**현재 검증 범위**는 CPU 추론, SDK2의 로컬 모의 카메라·상태 수신, ROS 2의 격리된 테스트 토픽, 가상 주행이다. 실제 Go2에서 보행, 정지 거리, 센서 방향과 펌웨어 호환성은 확인 전이다. 이 프로그램에는 충돌·낙하 방지 기능이 없다.
+**현재 검증 범위**는 CPU와 GPU 추론, SDK2의 로컬 모의 카메라·상태 수신, ROS 2의 격리된 테스트 토픽, 가상 주행이다. 실제 Go2에서 보행, 정지 거리, 센서 방향과 펌웨어 호환성은 확인 전이다. 이 프로그램에는 충돌·낙하 방지 기능이 없다.
 
 ## 1. 실험실 PC에서 준비하기
 
-Ubuntu와 Python 3.11을 기준으로 한다. 이 저장소에 추론 코드와 토크나이저, 모델 설정이 들어 있다. 원본 연구 저장소와 학습 데이터는 필요 없다. **가중치 약 2GB는 [비공개 Release](https://github.com/wangqwer44/go2_real/releases/tag/model-f-d3-sig-v1)에서 한 번 내려받는다.**
+Ubuntu와 Python 3.11을 기준으로 한다. 이 저장소에 추론 코드와 토크나이저, 모델 설정이 들어 있다. 원본 연구 저장소와 학습 데이터는 필요 없다. **가중치 약 2GB는 [기본 모델 릴리스](https://github.com/wangqwer44/go2_real/releases/tag/model-f-d3-sig-v1)에서 한 번 내려받는다.**
 
-Git과 [GitHub CLI](https://cli.github.com/)를 설치하고 저장소 읽기 권한이 있는 개인 계정으로 로그인한다. 공용 PC에서는 본인 운영체제 계정을 사용한다.
+Git과 curl을 설치한다. GitHub 로그인 없이 복제와 가중치 다운로드가 가능하다.
 
 ```bash
-gh auth login --hostname github.com
-gh repo clone wangqwer44/go2_real ~/go2_real
+git clone https://github.com/wangqwer44/go2_real.git ~/go2_real
 cd ~/go2_real
 bash download_model.sh
 python3.11 -m venv .venv
@@ -24,7 +23,9 @@ python3.11 -m venv .venv
 .venv/bin/python selftest.py
 ```
 
-기존 로그인은 그대로 쓸 수 있다. GitHub 웹에서 직접 내려받을 경우 `model.safetensors`를 `runtime/model/`에 넣고 `bash download_model.sh`로 SHA-256을 확인한다. 이 스크립트는 기존 파일을 덮어쓰지 않는다. 기기에 맞는 torch 2.7.1과 torchvision 0.22.1을 따로 설치할 경우 requirements 설치 전에 같은 가상환경에 설치한다.
+M2_mix를 사용하려면 `bash download_model.sh m2_mix`를 실행한다. 기본 모델이 이미 있으면 SHA-256을 확인하고 [기억 모듈 약 15MB](https://github.com/wangqwer44/go2_real/releases/tag/model-m2-mix-v1)만 추가로 받는다.
+
+GitHub 웹에서 기본 모델을 직접 내려받을 경우 `model.safetensors`를 `runtime/model/`에 넣고 `bash download_model.sh`로 SHA-256을 확인한다. 이 스크립트는 기존 파일을 덮어쓰지 않는다. 기기에 맞는 torch 2.7.1과 torchvision 0.22.1을 따로 설치할 경우 requirements 설치 전에 같은 가상환경에 설치한다.
 
 **터미널 A**에서 모델 서버를 시작한다. GPU를 사용할 때는 `--device cpu`를 `--device cuda`로 바꾼다.
 
@@ -124,5 +125,6 @@ ROS 2는 앞에서 확인한 미리보기 명령에 `--execute --steps 1`을 추
 ## 4. 파일 구성
 
 - `runtime/lightnav`, `runtime/laya`, `runtime/model`에 추론용 소스와 모델 파일이 있다. Laya v0.4.31의 Apache 2.0 라이선스는 [runtime/laya/LICENSE](runtime/laya/LICENSE)에 있다.
+- `m2_mix/`에는 선택 모델의 추론 코드와 설정, 검사할 파일의 SHA-256 목록이 있다. 두 모델 모두 `runtime/model/model.safetensors`를 사용한다.
 - `serve.py`가 추론을 담당한다. `run.py`는 SDK2와 ROS 2에서 공통으로 쓰는 클라이언트다. 기체별로 생성하는 `.sdk/`, `.ros/`, `.venv/`와 실험 사진 `captures/`는 Git에서 제외한다.
 - `prepare.py`는 원본 프로젝트 관리자가 이웃 폴더 `../light_nav/`의 체크포인트를 새로 내보낼 때 사용하는 스크립트다. 실험실 PC에서는 실행할 필요가 없다.

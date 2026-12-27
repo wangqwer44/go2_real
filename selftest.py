@@ -4,14 +4,16 @@ import io
 import math
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 from PIL import Image
 
 import run
 import motion
+from m2_mix.protocol import Drive, OutOfOrder, headers
 from runtime.lightnav.executor import FORWARD, LEFT, RIGHT
+from runtime.lightnav.questions import ANSWERS, NUM_ACTIONS
 from ros_bridge import image_rgb
 
 
@@ -92,7 +94,7 @@ class Checks(unittest.TestCase):
         for execute, action in [(True, 0), (False, 1)]:
             robot = Sim()
             robot.frame = lambda: (Image.new("RGB", (80, 40)), 1.0)
-            args = SimpleNamespace(execute=execute, steps=1, instruction="Stop.", port=0, save=None)
+            args = SimpleNamespace(execute=execute, steps=1, instruction="Stop.", port=0, save=None, model="f_d3_sig")
             with patch.object(run, "decide", return_value=action), patch.object(run, "step") as step, \
                     patch.object(motion, "time", robot):
                 run.navigate(robot, args)
@@ -125,9 +127,62 @@ class Checks(unittest.TestCase):
 
     def test_cli(self):
         self.assertFalse(run.parse(["--backend", "sdk2", "--interface", "lo", "--probe"]).execute)
+        image = ["--image", "room.png", "--instruction", "Walk."]
+        self.assertEqual(run.parse(image).model, "f_d3_sig")
+        self.assertEqual(run.parse(image + ["--model", "m2_mix"]).model, "m2_mix")
         for source in (["--image", "x"], ["--backend", "ros2"], ["--backend", "unitree_ros2", "--probe"]):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 run.parse(source + ["--execute", "--instruction", "Walk."])
+
+
+class MemoryChecks(unittest.TestCase):
+    def setUp(self):
+        self.agent = Mock()
+        self.drive = Drive(self.agent)
+
+    def reply(self, index):
+        self.agent.decide_step.return_value = (ANSWERS[index], np.eye(NUM_ACTIONS)[index], 1.0, object())
+
+    def send(self, moves, episode="a", instruction="Walk."):
+        frames, slots, poses = run.history(range(len(moves) + 1), moves)
+        req = dict(episode=episode, instruction=instruction, frames=frames, slots=slots, poses=poses)
+        h = headers(moves)
+        self.drive.decide(req, int(h["Go2-Step"]), int(h["Go2-Previous"]))
+        return self.agent.decide_step.call_args.args[-2:]
+
+    def test_completed_step_and_reset(self):
+        for answer, action, previous in [(3, FORWARD, 1), (6, LEFT, 4), (9, RIGHT, 7)]:
+            self.reply(answer)
+            self.assertEqual(self.send([]), (NUM_ACTIONS, None))
+            state = self.agent.decide_step.return_value[-1]
+            self.assertEqual(self.send([action]), (previous, state))
+            self.assertEqual(self.send([], episode="b"), (NUM_ACTIONS, None))
+
+    def test_drive_isolation_and_stop(self):
+        self.reply(3)
+        self.send([])
+        with self.assertRaises(OutOfOrder):
+            self.send([FORWARD], episode="other")
+        with self.assertRaises(OutOfOrder):
+            self.send([FORWARD], instruction="Other.")
+        with self.assertRaises(OutOfOrder):
+            self.send([LEFT])
+        with self.assertRaises(OutOfOrder):
+            self.send([FORWARD, FORWARD])
+        self.assertEqual(self.agent.decide_step.call_count, 1)
+        self.reply(0)
+        self.send([FORWARD])
+        self.assertIsNone(self.drive.state)
+        with self.assertRaises(OutOfOrder):
+            self.send([FORWARD, FORWARD])
+
+    def test_history_window_and_step_limit(self):
+        self.reply(1)
+        for step in range(12):
+            self.send([FORWARD] * step)
+        self.assertIsNone(self.drive.state)
+        with self.assertRaises(ValueError):
+            self.send([FORWARD] * 12)
 
 
 if __name__ == "__main__":

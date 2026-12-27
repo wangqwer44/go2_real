@@ -1,0 +1,39 @@
+{
+ "run": "M2_mix",
+ "hidden": 10240,
+ "memory": {
+  "slots": 8,
+  "width": 256,
+  "heads": 4,
+  "ffn": 1024,
+  "loops": 2,
+  "carry": true
+ },
+ "answers": [
+  "I think I should stop because I have finished the instruction.",
+  "The next action is move forward 25 cm.",
+  "The next action is move forward 50 cm.",
+  "The next action is move forward 75 cm.",
+  "The next action is turn left 15 degree.",
+  "The next action is turn left 30 degree.",
+  "The next action is turn left 45 degree.",
+  "The next action is turn right 15 degree.",
+  "The next action is turn right 30 degree.",
+  "The next action is turn right 45 degree."
+ ],
+ "backbone_sha256": "c54745b86d8d48a0b0f9e92d9b5c45a1a80aabe3d627b6ee508204756fcd8aa9",
+ "training": {
+  "step": 21740,
+  "seed": 42,
+  "optim": {
+   "updates": 21740,
+   "lanes": 32,
+   "chunk": 8,
+   "lr": 0.0001,
+   "weight_decay": 0.01,
+   "grad_clip": 1.0,
+   "warmup_frac": 0.05
+  },
+  "rows_sha256": "b89ad3f6556d38b0c1acca683bbea1323658937095e435beb4fda578e991ebc4"
+ }
+}

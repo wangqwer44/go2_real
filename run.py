@@ -5,6 +5,7 @@ import math
 import signal
 import sys
 import time
+import uuid
 from http.client import HTTPConnection
 from pathlib import Path
 
@@ -38,15 +39,19 @@ def history(frames, moves):
     return [frames[i] for i in indices], slots, dead_reckoning(moves)[indices]
 
 
-def decide(port, instruction, frames, moves):
+def decide(port, instruction, frames, moves, episode=None):
     views, slots, poses = history(frames, moves)
-    payload = encode_request(instruction, views, slots, "go2", poses)
+    payload = encode_request(instruction, views, slots, episode or "go2", poses)
+    path, headers = "/decide", {}
+    if episode is not None:
+        from m2_mix import protocol
+        path, headers = protocol.PATH, protocol.headers(moves)
     conn = HTTPConnection("127.0.0.1", port, timeout=15)
     try:
-        conn.request("POST", "/decide", body=payload)
+        conn.request("POST", path, body=payload, headers=headers)
         res = conn.getresponse()
         if res.status != 200:
-            raise RuntimeError(f"model returned HTTP {res.status}")
+            raise RuntimeError(f"model returned HTTP {res.status}. Check --model on both sides and restart the drive.")
         answer, probs, ms = decode_response(res.read())
     finally:
         conn.close()
@@ -84,6 +89,7 @@ def probe(robot, args):
 
 def navigate(robot, args):
     frames, moves = [], []
+    episode = uuid.uuid4().hex if args.model == "m2_mix" else None
     for i in range(args.steps):
         if args.execute:
             before, _ = robot.checked()
@@ -91,7 +97,7 @@ def navigate(robot, args):
         if frames and np.array_equal(frames[-1], view):
             raise RuntimeError("identical images after motion")
         frames.append(view)
-        action = decide(args.port, args.instruction, frames, moves)
+        action = decide(args.port, args.instruction, frames, moves, episode)
         if not args.execute or not action:
             print("Preview finished." if not args.execute else "Model selected STOP.")
             return
@@ -109,6 +115,8 @@ def parse(argv=None):
     source.add_argument("--backend", choices=("sdk2", "ros2", "unitree_ros2"))
     parser.add_argument("--instruction", help="navigation instruction in English")
     parser.add_argument("--port", type=int, default=8765, help="local inference port")
+    parser.add_argument("--model", choices=("f_d3_sig", "m2_mix"), default="f_d3_sig",
+                        help="must match serve.py, defaults to f_d3_sig")
     parser.add_argument("--probe", action="store_true", help="read camera, odometry and controls without inference")
     parser.add_argument("--execute", action="store_true", help="permit motion under hold-to-run supervision")
     parser.add_argument("--steps", type=int, default=1, help="maximum number of 25 cm or 15 degree steps (1..12)")
@@ -138,7 +146,8 @@ def main():
     args = parse()
     if args.image:
         with Image.open(args.image) as image:
-            decide(args.port, args.instruction, [rgb(image)], [])
+            episode = uuid.uuid4().hex if args.model == "m2_mix" else None
+            decide(args.port, args.instruction, [rgb(image)], [], episode)
         return
     if args.backend == "sdk2":
         from sdk2 import SDK2 as Transport
